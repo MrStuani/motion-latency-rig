@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Motion latency rig – 3D</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#1d1d1b;--mut:#6b6a63;--card:#fff;--ln:#d9d7cf;--ac:#c2410c;--ok:#15803d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16161a;--fg:#ececea;--mut:#9a9990;--card:#202026;--ln:#34343c;--ac:#fb923c;--ok:#4ade80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16161a;--fg:#ececea;--mut:#9a9990;--card:#202026;--ln:#34343c;--ac:#fb923c;--ok:#4ade80;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px;margin-top:12px}
+#cv{height:400px;border-radius:8px;overflow:hidden;touch-action:none;position:relative}.lb{position:absolute;left:0;top:0;pointer-events:none;font:11px system-ui;background:var(--card);color:var(--fg);border:1px solid var(--ln);border-radius:10px;padding:1px 7px 1px 2px;white-space:nowrap;display:flex;gap:4px;align-items:center}.lb i{font-style:normal;background:var(--ac);color:#fff;border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:10px}#cap{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:13px;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+select,button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--fg)}
+button{cursor:pointer;background:var(--ac);color:#fff;border-color:var(--ac)}button.s{background:var(--card);color:var(--fg);border-color:var(--ln)}
+.mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--fg)}
+svg text{fill:var(--fg);font:11px system-ui}.g{stroke:var(--ln)}
+ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}li b{color:var(--fg)}
+</style></head><body><main>
+<h1>Motion latency rig – 3D view</h1>
+<p>Drag to orbit, scroll to zoom. Plunger strike closes T0 (GP2) → platform slides under a fixed mouse → first HID report → T1_MOTION (GP4). Platform travel is not to scale; the timeline is slowed 1000×. Latency numbers use illustrative constants.</p>
+<div class="card"><div id="cv"></div>
+<div class="row"><label>CPI <select id="cpi"><option>400</option><option selected>800</option><option>1600</option><option>3200</option><option>6400</option></select></label>
+<label>Polling <select id="pr"><option value="1000">1 kHz</option><option value="4000">4 kHz</option><option value="8000" selected>8 kHz</option></select></label>
+<button id="f">Fire</button><button id="f2" class="s">Fire ×500 (stats)</button><button id="lbt" class="s">Labels: on</button></div>
+<div class="mono" id="st" style="margin-top:8px">–</div></div>
+<div class="card"><svg id="tl" viewBox="0 0 640 175" width="100%"></svg></div>
+<div class="card"><b>How to read it</b><ul><li><b>Numbered tags</b> on the 3D view name each part; the bar at the bottom explains each step of the trial as it happens.</li>
+<li><b>Yellow wire</b> – plunger tip → GP2 (T0, 4.7–10 kΩ pull-up to 3.3 V, falling edge)</li>
+<li><b>Black wire</b> – copper tape on platform → GND (flexible, no drag)</li>
+<li><b>Gray ghost</b> – mouse, clamped rigidly, sensor ~1.5 mm above the textured strip</li>
+<li><b>Coil</b> – return spring (from the desoldering pump)</li>
+<li><b>Pico LED</b> – green at T0, orange at T1</li></ul></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id),W=$('cv');
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});W.appendChild(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(40,1,.1,200);C.position.set(10,12,19);
+const OC=new THREE.OrbitControls(C,R.domElement);OC.target.set(-1,1.5,0);OC.update();
+S.add(new THREE.HemisphereLight(0xffffff,0x888888,.9));const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(5,12,8);S.add(dl);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.7},o));
+const box=(w,h,d,m,x,y,z,p=S)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);p.add(b);return b};
+const wood=M(0xb98b55),cu=M(0xc77d3a,{metalness:.8,roughness:.3});
+box(26,1,14,wood,0,-.5,0);box(20,.4,.4,M(0x999999),0,.2,-1.9);box(20,.4,.4,M(0x999999),0,.2,1.9);
+const P=new THREE.Group();S.add(P);box(8,.6,4,M(0xd2a56b),0,.75,0,P);
+const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');cx.fillStyle='#9a9a95';cx.fillRect(0,0,128,128);
+for(let i=0;i<900;i++){cx.fillStyle=Math.random()<.5?'#55554f':'#c9c9c3';cx.fillRect(Math.random()*128,Math.random()*128,2,2)}
+box(7.6,.05,3.6,new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(cv)}),0,1.08,0,P);
+const tapeM=cu.clone();box(.06,.5,3.2,tapeM,-4.03,.75,0,P);
+const SP=new THREE.Mesh(new THREE.TubeGeometry(new(class extends THREE.Curve{getPoint(t,o=new THREE.Vector3()){return o.set(t,.28*Math.cos(t*88),.28*Math.sin(t*88))}}),400,.05,5),M(0x8a8f98,{metalness:.7}));S.add(SP);
+box(.5,2,4,M(0x666666),10.25,.75,0);
+box(4,1.6,2,M(0x2b2f36),-9,.75,0);
+const PL=new THREE.Group();S.add(PL);const cyl=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,3,16),M(0xaaaaaa,{metalness:.8}));cyl.rotation.z=Math.PI/2;cyl.position.x=-1.5;PL.add(cyl);
+const capM=cu.clone(),cap=new THREE.Mesh(new THREE.CylinderGeometry(.27,.27,.08,16),capM);cap.rotation.z=Math.PI/2;PL.add(cap);
+const mouse=box(6.5,3.2,12,M(0x888e99,{transparent:true,opacity:.5}),0,2.9,0);
+[-1,1].forEach(a=>[-1,1].forEach(b=>box(.5,2.9,.5,M(0x555555),a*3.9,1.45,b*5.2)));
+const beam=new THREE.Mesh(new THREE.CylinderGeometry(.15,.15,.22,12),new THREE.MeshBasicMaterial({color:0x550000}));beam.position.set(0,1.19,0);S.add(beam);
+box(3,.3,1.4,M(0x1b7a4a),-3,.15,6.2);
+const led=new THREE.Mesh(new THREE.SphereGeometry(.18,12,12),new THREE.MeshBasicMaterial({color:0x333333}));led.position.set(-2,.4,6.2);S.add(led);
+const mkLine=c=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(90),3));const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:c}));S.add(l);return l};
+const w0=mkLine(0xe6c200),w1=mkLine(0x111111);
+function setWire(l,pts){const a=new THREE.CatmullRomCurve3(pts).getPoints(29),p=l.geometry.attributes.position;a.forEach((v,i)=>p.setXYZ(i,v.x,v.y,v.z));p.needsUpdate=true}
+setWire(w0,[new THREE.Vector3(-9,1.55,0),new THREE.Vector3(-8,.3,3),new THREE.Vector3(-3.6,.35,6.2)]);
+let p=0,tip=-5.6;
+function pose(){P.position.x=p;PL.position.x=tip;SP.position.set(4+p,.75,0);SP.scale.x=6-p;
+ setWire(w1,[new THREE.Vector3(-4+p,.75,2),new THREE.Vector3(-3.6+p/2,.3,4),new THREE.Vector3(-2.4,.35,6.2)])}
+pose();
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const LB=[[1,'Solenoid',()=>V3(-9,1.8,0)],[2,'Plunger tip → T0 (GP2)',()=>V3(tip,1.2,0)],[3,'Copper tape → GND',()=>V3(-4+p,.75,-1.7)],[4,'Moving platform',()=>V3(2+p,.4,-2.2)],[5,'Return spring',()=>V3(7+p/2,1.3,0)],[6,'Mouse (fixed)',()=>V3(0,4.7,0)],[7,'Sensor looks down',()=>V3(0,1.2,0)],[8,'Latency meter (Pico 2)',()=>V3(-3,.9,6.2)]].map(([n,t,f])=>{const d=document.createElement('div');d.className='lb';d.innerHTML='<i>'+n+'</i>'+t;W.appendChild(d);return{d,f}});
+let lbOn=true;$('lbt').onclick=e=>{lbOn=!lbOn;e.target.textContent='Labels: '+(lbOn?'on':'off')};
+function place(){const w=W.clientWidth;LB.forEach(o=>{const v=o.f().project(C);o.d.style.display=lbOn&&v.z<1?'flex':'none';o.d.style.transform='translate('+((v.x*.5+.5)*w+8)+'px,'+((-v.y*.5+.5)*400-8)+'px)'})}
+const capEl=document.createElement('div');capEl.id='cap';capEl.textContent='Press Fire to watch one measurement step by step.';W.appendChild(capEl);
+function setCap(t,a){let s;if(t>=3.6)s='Done. Fire again, or run ×500 to see the spread of latencies.';else if(t<.8)s='① The solenoid fires: the plunger flies toward the platform.';else if(a<cur.ready)s='② Tip touches the copper tape → circuit closes → T0 starts the clock. The platform starts sliding under the mouse.';else if(a<cur.t1)s='③ The sensor already saw motion, but the mouse must wait for its next USB poll.';else s='④ The HID report arrives → translator pulses T1. Latency = T1 − T0 = '+(cur.lat*1000).toFixed(0)+' µs.';if(capEl.textContent!==s)capEl.textContent=s}
+function size(){const w=W.clientWidth;R.setSize(w,400);C.aspect=w/400;C.updateProjectionMatrix()}addEventListener('resize',size);size();
+// timing model (illustrative constants)
+const V=.6,SENS=.30,XL=.01,lat=[];
+function trial(){const cpi=+$('cpi').value,I=1000/+$('pr').value,tr=25.4/cpi/V,ready=tr+SENS,ph=Math.random()*I;
+ let t=ph;while(t<ready)t+=I;return{I,ph,tr,ready,t1:t+XL,lat:t+XL}}
+let cur=null,tf=0;
+function draw(r){const sp=r.I+.9,x=t=>40+t/sp*580;let s='';
+ const lab=(y,t)=>`<text x="2" y="${y+4}">${t}</text>`;
+ s+=lab(30,'T0 · GP2')+lab(85,'HID polls')+lab(140,'T1 · GP4');
+ s+=`<path d="M40 22H${x(0)}V38H620" fill="none" stroke="var(--ac)" stroke-width="2"/>`;
+ for(let t=r.ph-Math.ceil(r.ph/r.I)*r.I;t<sp;t+=r.I)if(t>=0)s+=`<line x1="${x(t)}" x2="${x(t)}" y1="75" y2="95" stroke="var(--mut)"/>`;
+ s+=`<rect x="${x(0)}" y="70" width="${x(r.ready)-x(0)}" height="6" fill="var(--ok)" opacity=".4"/><text x="${x(0)}" y="66">motion ready (travel ${(r.tr*1000).toFixed(0)} µs + sensor)</text>`;
+ s+=`<path d="M40 148H${x(r.t1)-1}V132H${x(r.t1)+2}V148H620" fill="none" stroke="var(--ok)" stroke-width="2"/>`;
+ s+=`<line x1="${x(0)}" x2="${x(r.t1)}" y1="160" y2="160" stroke="var(--fg)"/><text x="${x(0)}" y="172">latency = ${(r.lat*1000).toFixed(0)} µs</text>`;
+ $('tl').innerHTML=`<defs><clipPath id="cp"><rect id="cr" x="0" y="0" width="0" height="175"/></clipPath></defs><g clip-path="url(#cp)">${s}</g>`;cur.x=x;cur.sp=sp}
+function stats(){if(!lat.length)return;const n=lat.length,mn=Math.min(...lat),mx=Math.max(...lat),av=lat.reduce((a,b)=>a+b)/n;
+ $('st').textContent=`n=${n} · last ${(lat[n-1]*1000).toFixed(0)} µs · mean ${(av*1000).toFixed(0)} · min ${(mn*1000).toFixed(0)} · max ${(mx*1000).toFixed(0)} · spread ${((mx-mn)*1000).toFixed(0)} µs (should ≈ poll interval ${(1000/+$('pr').value*1000).toFixed(0)} µs)`}
+$('f').onclick=()=>{cur=trial();lat.push(cur.lat);draw(cur);tf=performance.now();stats()};
+$('f2').onclick=()=>{lat.length=0;for(let i=0;i<500;i++)lat.push(trial().lat);cur=trial();lat.push(cur.lat);draw(cur);tf=performance.now();stats()};
+['cpi','pr'].forEach(i=>$(i).onchange=()=>{lat.length=0;$('st').textContent='–'});
+const col=(m,c)=>m.material.color.setHex(c);
+function loop(){requestAnimationFrame(loop);
+ if(cur){const t=(performance.now()-tf)/1000;
+  if(t<.8){tip=-5.6+1.6*(t/.8)**2;p=0}
+  else if(t<2.6){p=.9*(1-Math.exp(-(t-.8)*4));tip=-4+p}
+  else if(t<3.6){const u=t-2.6;tip=-3.1-2.5*u;p=.9*Math.max(0,1-u)}
+  else{tip=-5.6;p=0}
+  const a=t-.8;col(led,a<0?0x333333:a<cur.t1?0x22ff66:0xff9900);col(beam,a>=cur.ready&&a<cur.ready+.25?0xff2222:0x550000);
+  const on=a>=0&&t<2.6;capM.emissive.setHex(on?0x16a34a:0);tapeM.emissive.setHex(on?0x16a34a:0);setCap(t,a);const cr=$('cr');if(cr)cr.setAttribute('width',a<0?0:Math.min(640,cur.x(Math.min(a,cur.sp))+30));pose()}
+ place();R.render(S,C)}
+loop();
+</script></body></html>
